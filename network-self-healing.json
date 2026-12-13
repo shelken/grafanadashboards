@@ -1,0 +1,374 @@
+{
+  "uid": "network-self-healing",
+  "title": "网络自愈",
+  "tags": [
+    "network",
+    "self-healing"
+  ],
+  "schemaVersion": 41,
+  "refresh": "5m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "F50 重拨完成",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${DS_VICTORIALOGS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{app=\"zte-mifi-healer\"} \"accepted: mode=reconnect\" | stats count() as events",
+          "queryType": "stats"
+        }
+      ],
+      "description": "Healer 记录的重拨完成次数。外部入口是否恢复见下方时间线。",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F5BDE6"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 2,
+      "title": "WireGuard 重启请求",
+      "type": "stat",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${DS_VICTORIALOGS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hostname:=\"router-mine\" app_name:=\"watchcat\" \"Restarting network interface\" \"wg_remote\" | stats count() as events",
+          "queryType": "stats"
+        }
+      ],
+      "description": "仅统计 Watchcat 开始重启 wg_remote 的记录，排除探测失败时的预警。",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#8AADF4"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 3,
+      "title": "主路由重启",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "changes(node_boot_time_seconds{job=\"openwrt-mine\"}[$__range])",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "description": "按主路由启动时间的变化计数，包含手动重启。",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#EED49F"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 4,
+      "title": "F50 执行失败",
+      "type": "stat",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${DS_VICTORIALOGS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{app=\"zte-mifi-healer\"} \"failed:\" | stats count() as events",
+          "queryType": "stats"
+        }
+      ],
+      "description": "Healer 报告的执行失败次数，不含冷却跳过和并发忽略。",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 5,
+      "title": "网络健康",
+      "type": "state-timeline",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min(gatus_results_endpoint_success{group=\"router\",name=\"router-generate-204\"})",
+          "legendFormat": "路由器代理",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "avg(gatus_results_endpoint_success{group=\"external\"}) >= bool 0.5",
+          "legendFormat": "外部入口",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "C",
+          "expr": "min(zte_mifi_ppp_connected)",
+          "legendFormat": "F50 拨号",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "description": "外部入口超过一半探测失败时标红。空白表示没有采样。",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "异常",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "正常",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "never",
+        "rowHeight": 0.75,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "Watchcat 探测失败",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${DS_VICTORIALOGS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hostname:=\"router-mine\" app_name:=\"watchcat\" \"Could not reach\" | stats count() as events",
+          "queryType": "statsRange",
+          "legendFormat": "Watchcat 探测失败"
+        }
+      ],
+      "interval": "5m",
+      "maxDataPoints": 144,
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#EED49F"
+          },
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 85,
+            "lineWidth": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "F50 重拨完成",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 11,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${DS_VICTORIALOGS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{app=\"zte-mifi-healer\"} \"accepted: mode=reconnect\" | stats count() as events",
+          "queryType": "statsRange",
+          "legendFormat": "F50 重拨完成"
+        }
+      ],
+      "interval": "5m",
+      "maxDataPoints": 144,
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F5BDE6"
+          },
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 85,
+            "lineWidth": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        }
+      }
+    },
+    {
+      "id": 8,
+      "title": "最近自愈记录",
+      "type": "logs",
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${DS_VICTORIALOGS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "({app=\"zte-mifi-healer\"} (\"accepted: mode=reconnect\" OR \"failed:\" OR \"skipped:\" OR \"ignored:\")) OR (hostname:=\"router-mine\" app_name:=\"watchcat\" (\"Could not reach\" OR \"Restarting network interface\" \"wg_remote\"))",
+          "queryType": "instant",
+          "maxLines": 100
+        }
+      ],
+      "description": "按时间倒序显示最近 100 条 F50 执行结果、Watchcat 探测失败与接口重启记录。",
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      }
+    }
+  ]
+}
